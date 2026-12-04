@@ -84,11 +84,11 @@ struct CinemaMapView: View {
                 "Turn on location to see distances and routes.",
                 systemImage: symbolNameLocationOff
             )
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, spacingSmall)
-                .background(Color(.secondarySystemBackground))
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, spacingSmall)
+            .background(Color(.secondarySystemBackground))
         }
     }
 

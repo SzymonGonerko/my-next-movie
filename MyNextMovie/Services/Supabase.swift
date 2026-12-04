@@ -111,12 +111,9 @@ let supabaseAccountService = AccountService(
 /// Rows of the signed-in user, the newest first. RLS returns only that user's rows.
 func fetchCloudSavedMovies() async throws -> [CloudSavedMovie] {
     let client = try requireSupabaseClient()
-    let cloudMovies: [CloudSavedMovie] = try await client
-        .from(savedMoviesTable)
-        .select()
-        .order(savedMoviesColumnSavedAt, ascending: false)
-        .execute()
-        .value
+    let table = client.from(savedMoviesTable)
+    let query = table.select().order(savedMoviesColumnSavedAt, ascending: false)
+    let cloudMovies: [CloudSavedMovie] = try await query.execute().value
     return cloudMovies
 }
 
@@ -126,24 +123,21 @@ func uploadCloudSavedMovies(_ cloudMovies: [CloudSavedMovie]) async throws {
         return
     }
     let client = try requireSupabaseClient()
-    _ = try await client
-        .from(savedMoviesTable)
-        .upsert(
-            cloudMovies,
-            onConflict: savedMoviesConflictKey,
-            returning: .minimal,
-            ignoreDuplicates: true
-        )
-        .execute()
+    let table = client.from(savedMoviesTable)
+    let query = try table.upsert(
+        cloudMovies,
+        onConflict: savedMoviesConflictKey,
+        returning: .minimal,
+        ignoreDuplicates: true
+    )
+    _ = try await query.execute()
 }
 
 func removeCloudSavedMovie(movieId: Int) async throws {
     let client = try requireSupabaseClient()
-    _ = try await client
-        .from(savedMoviesTable)
-        .delete(returning: .minimal)
-        .eq(savedMoviesColumnId, value: movieId)
-        .execute()
+    let table = client.from(savedMoviesTable)
+    let query = table.delete(returning: .minimal).eq(savedMoviesColumnId, value: movieId)
+    _ = try await query.execute()
 }
 
 let supabaseSavedMoviesCloud = SavedMoviesCloud(
