@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 /// How long to wait after the last keystroke before searching.
@@ -9,6 +10,7 @@ private let searchInputKeySeparator = "|"
 
 struct SearchView: View {
     @State private var viewModel: SearchViewModel
+    @Environment(\.modelContext) private var modelContext
     private let loadDetails: MovieDetailsLoader
 
     init(viewModel: SearchViewModel, loadDetails: @escaping MovieDetailsLoader) {
@@ -24,6 +26,7 @@ struct SearchView: View {
             }
             .navigationTitle("Search")
             .searchable(text: $viewModel.query, prompt: "Title or keyword")
+            .onSubmit(of: .search) { recordCurrentSearch() }
             .navigationDestination(for: Movie.self, destination: movieDetail)
             .task(id: searchInputKey(viewModel.query, viewModel.selectedGenreId)) {
                 await searchAfterPause()
@@ -43,11 +46,7 @@ struct SearchView: View {
     private var content: some View {
         switch viewModel.state {
         case .idle:
-            ContentUnavailableView(
-                "Find a movie",
-                systemImage: symbolNameSearch,
-                description: Text("Search by title or keyword, or pick a genre.")
-            )
+            SearchStartView(selectQuery: selectRecentSearch)
         case .loading:
             ProgressView()
         case .loaded:
@@ -57,6 +56,17 @@ struct SearchView: View {
                 Task { await viewModel.search() }
             }
         }
+    }
+
+    /// Remembers the text when the user presses Search, not after every keystroke.
+    private func recordCurrentSearch() {
+        recordSearch(modelContext, query: viewModel.query, now: Date.now)
+    }
+
+    /// Puts the text from the history into the search field and moves it to the top.
+    private func selectRecentSearch(_ query: String) {
+        viewModel.query = query
+        recordSearch(modelContext, query: query, now: Date.now)
     }
 
     /// Waits until the user stops typing. Every keystroke cancels the previous wait.
@@ -103,6 +113,68 @@ private struct GenreFilter: View {
             GenreChip(genreId: genreId, isSelected: genreId == selectedGenreId)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Shown before searching: recent searches, or a hint when the history is empty.
+private struct SearchStartView: View {
+    let selectQuery: (String) -> Void
+
+    @Environment(\.modelContext) private var modelContext
+    @Query(sort: \SearchHistoryEntry.searchedAt, order: .reverse)
+    private var searchHistory: [SearchHistoryEntry]
+
+    @ViewBuilder
+    var body: some View {
+        if searchHistory.isEmpty {
+            ContentUnavailableView(
+                "Find a movie",
+                systemImage: symbolNameSearch,
+                description: Text("Search by title or keyword, or pick a genre.")
+            )
+        } else {
+            List {
+                recentSearchesSection
+            }
+        }
+    }
+
+    private var recentSearchesSection: some View {
+        Section {
+            ForEach(recentEntries) { entry in
+                RecentSearchRow(query: entry.query, selectQuery: selectQuery)
+            }
+        } header: {
+            sectionHeader
+        }
+    }
+
+    private var sectionHeader: some View {
+        HStack {
+            Text("Recent Searches")
+            Spacer()
+            Button("Clear") {
+                clearSearchHistory(modelContext)
+            }
+        }
+    }
+
+    private var recentEntries: [SearchHistoryEntry] {
+        return Array(searchHistory.prefix(maxSearchHistoryCount))
+    }
+}
+
+/// One text from the history. Tapping it searches for it again.
+private struct RecentSearchRow: View {
+    let query: String
+    let selectQuery: (String) -> Void
+
+    var body: some View {
+        Button {
+            selectQuery(query)
+        } label: {
+            Label(query, systemImage: symbolNameRecentSearch)
+        }
     }
 }
 
@@ -164,4 +236,5 @@ private struct SearchResultRow: View {
         viewModel: SearchViewModel(searchMovies: searchTMDBMovies),
         loadDetails: fetchMovieDetails
     )
+    .modelContainer(for: storedModelTypes, inMemory: true)
 }

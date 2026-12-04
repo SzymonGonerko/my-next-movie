@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 // TMDB REST API. See https://developer.themoviedb.org/reference/intro/getting-started
 private let tmdbScheme = "https"
@@ -16,6 +17,10 @@ private let tmdbParameterAppendToResponse = "append_to_response"
 /// Parts glued to the movie details response, so one request brings everything.
 private let tmdbDetailsAppendedParts =
     "credits,videos,release_dates,watch/providers,recommendations"
+
+/// Keys of the stored TMDB responses: "popular" and "movie/603".
+private let cacheKeyPopular = "popular"
+private let cacheKeyMovieDetailsPrefix = "movie/"
 
 let httpStatusOK = 200
 let httpStatusUnauthorized = 401
@@ -120,6 +125,27 @@ func searchTMDBMovies(query: String, genreId: Int) async throws -> [Movie] {
 func fetchMovieDetails(movieId: Int) async throws -> MovieDetails {
     let apiKey = try requireTMDBAPIKey()
     let data = try await fetchTMDBData(tmdbMovieDetailsURL(movieId: movieId, apiKey: apiKey))
+    return try decodeTMDBMovieDetails(data)
+}
+
+/// A `MovieLoader` once given the context: popular movies from TMDB,
+/// or the last stored answer when the request fails.
+func loadPopularMovies(cache: ModelContext) async throws -> [Movie] {
+    let data = try await fetchWithCacheFallback(cache, key: cacheKeyPopular) {
+        let apiKey = try requireTMDBAPIKey()
+        return try await fetchTMDBData(tmdbPopularURL(apiKey: apiKey))
+    }
+    return try decodeTMDBMovies(data)
+}
+
+/// A `MovieDetailsLoader` once given the context: details from TMDB,
+/// or the last stored answer for this movie when the request fails.
+func loadTMDBMovieDetails(movieId: Int, cache: ModelContext) async throws -> MovieDetails {
+    let key = cacheKeyMovieDetailsPrefix + String(movieId)
+    let data = try await fetchWithCacheFallback(cache, key: key) {
+        let apiKey = try requireTMDBAPIKey()
+        return try await fetchTMDBData(tmdbMovieDetailsURL(movieId: movieId, apiKey: apiKey))
+    }
     return try decodeTMDBMovieDetails(data)
 }
 
