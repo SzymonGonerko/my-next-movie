@@ -22,14 +22,52 @@ func isMovieSaved(_ context: ModelContext, movieId: Int) -> Bool {
 }
 
 /// Saves the movie, or removes it when it is already saved.
+/// Removing a movie the account has leaves a `RemovedSavedMovie`, so the next sync
+/// removes it from the account too. A movie only on this device goes without a mark.
 func toggleSavedMovie(_ context: ModelContext, _ movie: Movie, now: Date) {
     let savedCopies = fetchSavedMovies(context, movieId: movie.id)
     if savedCopies.isEmpty {
-        context.insert(SavedMovie(movie: movie, savedAt: now))
+        removeRemovalMarks(context, movieId: movie.id)
+        context.insert(SavedMovie(movie: movie, savedAt: now, isInCloud: false))
         return
     }
     for savedMovie in savedCopies {
+        if savedMovie.isInCloud {
+            addRemovalMark(context, movieId: savedMovie.movieId)
+        }
         context.delete(savedMovie)
+    }
+}
+
+/// For signing out: removes every saved movie and every removal mark from this device.
+/// The account keeps its movies.
+func clearSavedMovies(_ context: ModelContext) {
+    for savedMovie in (try? context.fetch(FetchDescriptor<SavedMovie>())) ?? [] {
+        context.delete(savedMovie)
+    }
+    for removalMark in (try? context.fetch(FetchDescriptor<RemovedSavedMovie>())) ?? [] {
+        context.delete(removalMark)
+    }
+}
+
+// MARK: - Removal marks
+
+func fetchRemovalMarks(_ context: ModelContext, movieId: Int) -> [RemovedSavedMovie] {
+    let descriptor = FetchDescriptor<RemovedSavedMovie>(
+        predicate: #Predicate { removalMark in removalMark.movieId == movieId }
+    )
+    return (try? context.fetch(descriptor)) ?? []
+}
+
+func addRemovalMark(_ context: ModelContext, movieId: Int) {
+    if fetchRemovalMarks(context, movieId: movieId).isEmpty {
+        context.insert(RemovedSavedMovie(movieId: movieId))
+    }
+}
+
+func removeRemovalMarks(_ context: ModelContext, movieId: Int) {
+    for removalMark in fetchRemovalMarks(context, movieId: movieId) {
+        context.delete(removalMark)
     }
 }
 

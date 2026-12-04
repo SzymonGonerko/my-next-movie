@@ -53,6 +53,46 @@ struct SavedMovieTests {
             #expect(moviesFromSaved(savedCopies) == [movie])
         }
     }
+
+    @Test func removingMovieTheAccountHasLeavesAMark() throws {
+        let container = try makeTestContainer()
+        let context = container.mainContext
+        let movie = testMovies[0]
+        context.insert(SavedMovie(movie: movie, savedAt: minutesAfterStart(1), isInCloud: true))
+
+        toggleSavedMovie(context, movie, now: minutesAfterStart(2))
+
+        #expect(!isMovieSaved(context, movieId: movie.id))
+        #expect(fetchRemovalMarks(context, movieId: movie.id).count == 1)
+    }
+
+    @Test func removingMovieOnlyOnDeviceLeavesNoMark() throws {
+        let container = try makeTestContainer()
+        let context = container.mainContext
+        let movie = testMovies[0]
+
+        toggleSavedMovie(context, movie, now: minutesAfterStart(1))
+        toggleSavedMovie(context, movie, now: minutesAfterStart(2))
+
+        #expect(!isMovieSaved(context, movieId: movie.id))
+        #expect(try context.fetchCount(FetchDescriptor<RemovedSavedMovie>()) == 0)
+    }
+
+    @Test func clearRemovesMoviesAndMarks() throws {
+        let container = try makeTestContainer()
+        let context = container.mainContext
+        let movieInCloud = testMovies[0]
+        context.insert(
+            SavedMovie(movie: movieInCloud, savedAt: minutesAfterStart(1), isInCloud: true)
+        )
+        toggleSavedMovie(context, movieInCloud, now: minutesAfterStart(2))
+        toggleSavedMovie(context, testMovies[1], now: minutesAfterStart(3))
+
+        clearSavedMovies(context)
+
+        #expect(try context.fetchCount(FetchDescriptor<SavedMovie>()) == 0)
+        #expect(try context.fetchCount(FetchDescriptor<RemovedSavedMovie>()) == 0)
+    }
 }
 
 @MainActor
