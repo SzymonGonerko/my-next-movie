@@ -10,6 +10,10 @@ private let trailerVideoType = "Trailer"
 private let namesSeparator = ", "
 private let defaultWatchRegionCode = "PL"
 private let minutesPerHour = 60
+/// "2026-10-17" at the start of "2026-10-17T00:00:00.000Z".
+private let releaseDayLength = 10
+private let secondsPerDay: TimeInterval = 86_400
+private let unreadableReleaseDay = -1
 
 /// Details of a movie from `/3/movie/{id}` with `append_to_response`.
 nonisolated struct MovieDetails: Decodable {
@@ -81,7 +85,14 @@ nonisolated struct CountryReleaseDates: Decodable {
 
 nonisolated struct ReleaseDate: Decodable {
     let certification: String
+    let releaseDate: String  // "2026-10-17T00:00:00.000Z"
+    let type: Int  // 2 and 3 are a cinema premiere
 }
+
+let releaseTypeTheatricalLimited = 2
+let releaseTypeTheatrical = 3
+/// A movie usually plays in cinemas for about six weeks.
+let typicalCinemaRunInDays = 42
 
 nonisolated struct WatchProviderList: Decodable {
     let results: [String: CountryWatchProviders]  // the key is a country code, e.g. "PL"
@@ -161,6 +172,47 @@ func ageCertification(_ details: MovieDetails, regionCode: String) -> String {
         }
     }
     return ""
+}
+
+/// Whether the movie had a cinema premiere in the country at most `typicalCinemaRunInDays` ago.
+/// TMDB does not know the showtimes, only the release dates.
+func isInCinemas(_ details: MovieDetails, regionCode: String, today: Date) -> Bool {
+    for country in details.releaseDates.results {
+        if country.countryCode != regionCode {
+            continue
+        }
+        for releaseDate in country.releaseDates {
+            if isCinemaReleaseStillPlaying(releaseDate, today: today) {
+                return true
+            }
+        }
+    }
+    return false
+}
+
+/// Whole days from the release day to today, -1 for an unreadable or future date.
+func daysSinceReleaseDay(_ releaseDate: String, today: Date) -> Int {
+    let releaseDayText = String(releaseDate.prefix(releaseDayLength))
+    let dayFormat = Date.ISO8601FormatStyle().year().month().day()
+    guard let releaseDay = try? dayFormat.parse(releaseDayText) else {
+        return unreadableReleaseDay
+    }
+    let days = Int((today.timeIntervalSince(releaseDay) / secondsPerDay).rounded(.down))
+    if days < 0 {
+        return unreadableReleaseDay
+    }
+    return days
+}
+
+private func isCinemaReleaseStillPlaying(_ releaseDate: ReleaseDate, today: Date) -> Bool {
+    let isCinemaRelease =
+        releaseDate.type == releaseTypeTheatricalLimited
+        || releaseDate.type == releaseTypeTheatrical
+    if !isCinemaRelease {
+        return false
+    }
+    let days = daysSinceReleaseDay(releaseDate.releaseDate, today: today)
+    return days >= 0 && days <= typicalCinemaRunInDays
 }
 
 /// YouTube key of the trailer. An official one wins, otherwise the first unofficial one.

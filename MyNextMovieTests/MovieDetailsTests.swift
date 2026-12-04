@@ -31,8 +31,13 @@ private let matrixDetailsJSON = """
       },
       "release_dates": {
         "results": [
-          {"iso_3166_1": "PL", "release_dates": [{"certification": ""}, {"certification": "16"}]},
-          {"iso_3166_1": "US", "release_dates": [{"certification": "R"}]}
+          {"iso_3166_1": "PL", "release_dates": [
+            {"certification": "", "release_date": "1999-06-25T00:00:00.000Z", "type": 3},
+            {"certification": "16", "release_date": "1999-06-25T00:00:00.000Z", "type": 3}
+          ]},
+          {"iso_3166_1": "US", "release_dates": [
+            {"certification": "R", "release_date": "1999-03-31T00:00:00.000Z", "type": 3}
+          ]}
         ]
       },
       "watch/providers": {
@@ -222,6 +227,88 @@ private func makeMovieDetails(
         credits: Credits(cast: [], crew: crew),
         videos: VideoList(results: videos),
         releaseDates: ReleaseDateList(results: []),
+        watchProviders: WatchProviderList(results: [:]),
+        recommendations: TMDBMoviePage(results: [])
+    )
+}
+
+/// 6 November 2026, 00:00 UTC.
+private let inCinemasToday = Date(timeIntervalSince1970: 1_793_923_200)
+private let recentPremiere = "2026-10-17T00:00:00.000Z"
+private let oldPremiere = "2026-08-01T00:00:00.000Z"
+private let futurePremiere = "2026-12-01T00:00:00.000Z"
+
+@MainActor
+struct InCinemasTests {
+    @Test func recentCinemaPremiereIsInCinemas() {
+        let details = makeReleasedMovieDetails(recentPremiere, type: releaseTypeTheatrical)
+
+        #expect(daysSinceReleaseDay("2026-10-17T00:00:00.000Z", today: inCinemasToday) == 20)
+        #expect(isInCinemas(details, regionCode: "PL", today: inCinemasToday))
+    }
+
+    @Test func limitedReleaseCountsToo() {
+        let details = makeReleasedMovieDetails(
+            "2026-11-01T00:00:00.000Z",
+            type: releaseTypeTheatricalLimited
+        )
+
+        #expect(isInCinemas(details, regionCode: "PL", today: inCinemasToday))
+    }
+
+    @Test func oldPremiereIsNotInCinemas() {
+        let details = makeReleasedMovieDetails(oldPremiere, type: releaseTypeTheatrical)
+
+        #expect(!isInCinemas(details, regionCode: "PL", today: inCinemasToday))
+    }
+
+    @Test func futurePremiereIsNotInCinemasYet() {
+        let details = makeReleasedMovieDetails(futurePremiere, type: releaseTypeTheatrical)
+
+        #expect(daysSinceReleaseDay("2026-12-01T00:00:00.000Z", today: inCinemasToday) == -1)
+        #expect(!isInCinemas(details, regionCode: "PL", today: inCinemasToday))
+    }
+
+    @Test func digitalReleaseIsNotCinema() {
+        let digitalReleaseType = 4
+        let details = makeReleasedMovieDetails("2026-10-17T00:00:00.000Z", type: digitalReleaseType)
+
+        #expect(!isInCinemas(details, regionCode: "PL", today: inCinemasToday))
+    }
+
+    @Test func premiereInAnotherCountryDoesNotCount() {
+        let details = makeReleasedMovieDetails(
+            "2026-10-17T00:00:00.000Z",
+            type: releaseTypeTheatrical,
+            countryCode: "US"
+        )
+
+        #expect(!isInCinemas(details, regionCode: "PL", today: inCinemasToday))
+    }
+
+    @Test func unreadableDateIsNotInCinemas() {
+        let details = makeReleasedMovieDetails("soon", type: releaseTypeTheatrical)
+
+        #expect(daysSinceReleaseDay("soon", today: inCinemasToday) == -1)
+        #expect(!isInCinemas(details, regionCode: "PL", today: inCinemasToday))
+    }
+}
+
+@MainActor
+private func makeReleasedMovieDetails(
+    _ releaseDate: String,
+    type: Int,
+    countryCode: String = "PL"
+) -> MovieDetails {
+    let release = ReleaseDate(certification: "", releaseDate: releaseDate, type: type)
+    let country = CountryReleaseDates(countryCode: countryCode, releaseDates: [release])
+    return MovieDetails(
+        id: 1,
+        tagline: "",
+        runtime: nil,
+        credits: Credits(cast: [], crew: []),
+        videos: VideoList(results: []),
+        releaseDates: ReleaseDateList(results: [country]),
         watchProviders: WatchProviderList(results: [:]),
         recommendations: TMDBMoviePage(results: [])
     )

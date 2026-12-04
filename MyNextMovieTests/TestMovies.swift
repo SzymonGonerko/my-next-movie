@@ -70,6 +70,14 @@ let testMovies: [Movie] = [
     ),
 ]
 
+/// The cinema premiere of The Matrix in Poland.
+@MainActor
+let testMatrixPolishRelease = ReleaseDate(
+    certification: "16",
+    releaseDate: "1999-06-25T00:00:00.000Z",
+    type: releaseTypeTheatrical
+)
+
 /// Details of The Matrix, shortened.
 @MainActor
 let testMovieDetails = MovieDetails(
@@ -84,9 +92,7 @@ let testMovieDetails = MovieDetails(
         results: [Video(key: "vKQi3bBA1y8", site: "YouTube", type: "Trailer", official: true)]
     ),
     releaseDates: ReleaseDateList(
-        results: [
-            CountryReleaseDates(countryCode: "PL", releaseDates: [ReleaseDate(certification: "16")])
-        ]
+        results: [CountryReleaseDates(countryCode: "PL", releaseDates: [testMatrixPolishRelease])]
     ),
     watchProviders: WatchProviderList(results: [:]),
     recommendations: TMDBMoviePage(results: [])

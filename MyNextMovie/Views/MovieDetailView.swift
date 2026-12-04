@@ -12,6 +12,7 @@ struct MovieDetailView: View {
     let movie: Movie
 
     @State private var viewModel: MovieDetailViewModel
+    @State private var isShowingCinemas = false
 
     init(movie: Movie, loadDetails: @escaping MovieDetailsLoader) {
         self.movie = movie
@@ -25,6 +26,7 @@ struct MovieDetailView: View {
             VStack(alignment: .leading, spacing: spacingExtraLarge) {
                 MovieBackdrop(movie: movie)
                 MovieInfo(movie: movie, details: viewModel.details).padding(.horizontal)
+                nowInCinemas
                 detailsContent
             }
             .padding(.bottom, spacingHuge)
@@ -33,6 +35,41 @@ struct MovieDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { SaveMovieButton(movie: movie) }
         .task { await viewModel.loadIfNeeded() }
+        .sheet(isPresented: $isShowingCinemas) { cinemaSheet }
+    }
+
+    /// TMDB does not know the showtimes, so the button leads to the cinemas nearby.
+    @ViewBuilder
+    private var nowInCinemas: some View {
+        if isInCinemas(viewModel.details, regionCode: watchRegionCode, today: Date.now) {
+            nowInCinemasInfo
+        }
+    }
+
+    private var nowInCinemasInfo: some View {
+        VStack(alignment: .leading, spacing: spacingSmall) {
+            Button("Now in Cinemas", systemImage: symbolNameCinema) {
+                isShowingCinemas = true
+            }
+            .buttonStyle(.borderedProminent)
+            Text("See the cinemas near you. Showtimes are on each cinema's website.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal)
+    }
+
+    private var cinemaSheet: some View {
+        let cinemaViewModel = CinemaMapViewModel(
+            cinemas: wroclawCinemas,
+            findUserLocation: findUserLocation,
+            lastKnownLocation: lastKnownUserLocation
+        )
+        return CinemaMapView(
+            viewModel: cinemaViewModel,
+            findRoute: findMapKitRoute,
+            placement: .sheet
+        )
     }
 
     /// The movie from the list stays on screen whatever happens to its details.
